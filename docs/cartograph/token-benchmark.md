@@ -29,3 +29,20 @@ For a defensible before/after comparison, keep the project index, task query,
 and model tokenizer unchanged. Run the command before and after a context
 retrieval change against the same indexed snapshot. Record both JSON reports.
 Do not generalize a single query into a repository-wide percentage.
+
+## Compare actual executions
+
+For the end-to-end result, run the same task once on the baseline revision and
+once on the optimized revision, using the same provider/model and indexed
+repository snapshot. Then compare the stored provider-reported usage:
+
+```bash
+uv run python scripts/compare_execution_token_usage.py \
+  --baseline-execution-id <baseline-execution-uuid> \
+  --optimized-execution-id <optimized-execution-uuid>
+```
+
+This reads every persisted LLM round for both executions and reports prompt
+and total tokens, cached tokens, and cost. It withholds reduction percentages
+unless both executions completed, their input is identical, provider/model
+sets match, and every LLM round has complete provider-reported token usage.

@@ -3,10 +3,7 @@ import tarfile
 
 import pytest
 
-from forgegraph_worker.repository_ingestion import (
-    RepositoryIngestionError,
-    _extract_scip_index,
-)
+from forgegraph_worker.repository_ingestion import _extract_scip_index
 
 
 def create_archive(path, entries: dict[str, bytes]) -> None:

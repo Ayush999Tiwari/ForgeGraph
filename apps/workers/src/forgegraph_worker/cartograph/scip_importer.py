@@ -140,9 +140,23 @@ def _ensure_local_symbol(
     start_byte: int,
     end_byte: int,
 ) -> dict[str, Any]:
-    existing = _matching_local_symbol(parsed_file, start_line, end_line)
-    if existing is not None:
-        return existing
+    matching_definitions = [
+        item
+        for item in _flatten_symbols(parsed_file.get("symbols", []))
+        if (
+            item.get("name") == display_name
+            and item.get("source_range", {}).get("start_line", 0) <= start_line
+            and item.get("source_range", {}).get("end_line", 0) >= end_line
+        )
+    ]
+    if matching_definitions:
+        return min(
+            matching_definitions,
+            key=lambda item: (
+                item["source_range"]["end_byte"]
+                - item["source_range"]["start_byte"]
+            ),
+        )
 
     digest = hashlib.sha256(symbol.encode("utf-8")).hexdigest()[:24]
     created = {

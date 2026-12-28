@@ -1002,7 +1002,13 @@ async def process_repository(
                     "Cartograph repository indexing failed.",
                 )
             scip_index_path = snapshot.get("scip_index_path")
-            if scip_index_path:
+            scip_index_error = snapshot.get("scip_index_error")
+            if scip_index_error:
+                index_result["scip_metadata"] = {
+                    "status": "rejected",
+                    "reason": str(scip_index_error)[:500],
+                }
+            elif scip_index_path:
                 try:
                     index_result["scip_metadata"] = import_scip_index(
                         scip_index_path,
@@ -1013,21 +1019,22 @@ async def process_repository(
                         "status": "rejected",
                         "reason": str(exc)[:500],
                     }
-                summary = index_result["summary"]
-                summary["symbols"] = sum(
-                    file.get("symbol_count", len(file.get("symbols", [])))
-                    for file in index_result["parsed_files"]
-                )
-                all_references = [
-                    reference
-                    for file in index_result["parsed_files"]
-                    for reference in file.get("references", [])
-                ]
-                summary["symbol_references"] = len(all_references)
-                summary["resolved_symbol_references"] = sum(
-                    reference.get("resolution_status") == "resolved"
-                    for reference in all_references
-                )
+                if index_result["scip_metadata"]["status"] == "imported":
+                    summary = index_result["summary"]
+                    summary["symbols"] = sum(
+                        file.get("symbol_count", len(file.get("symbols", [])))
+                        for file in index_result["parsed_files"]
+                    )
+                    all_references = [
+                        reference
+                        for file in index_result["parsed_files"]
+                        for reference in file.get("references", [])
+                    ]
+                    summary["symbol_references"] = len(all_references)
+                    summary["resolved_symbol_references"] = sum(
+                        reference.get("resolution_status") == "resolved"
+                        for reference in all_references
+                    )
             else:
                 index_result["scip_metadata"] = {"status": "not_provided"}
 

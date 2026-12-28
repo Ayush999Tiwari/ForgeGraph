@@ -167,7 +167,7 @@ async def download_repository_snapshot(
             source_path,
             include_all_files,
         )
-        scip_index_path = await asyncio.to_thread(
+        scip_index_path, scip_index_error = await asyncio.to_thread(
             _extract_scip_index,
             archive_path,
             workspace,
@@ -187,6 +187,7 @@ async def download_repository_snapshot(
             "file_count": len(files),
             "files": files,
             "scip_index_path": scip_index_path,
+            "scip_index_error": scip_index_error,
             "archive_size": downloaded_size,
         }
 
@@ -197,7 +198,7 @@ async def download_repository_snapshot(
 def _extract_scip_index(
     archive_path: Path,
     workspace: Path,
-) -> str | None:
+) -> tuple[str | None, str | None]:
     """Extract only an explicitly placed SCIP JSON sidecar from the archive."""
     matches = []
 
@@ -216,23 +217,17 @@ def _extract_scip_index(
                     continue
 
                 if member.size <= 0 or member.size > MAX_SCIP_INDEX_SIZE:
-                    raise RepositoryIngestionError(
-                        "SCIP index exceeds the 50 MB import limit."
-                    )
+                    return None, "SCIP index exceeds the 50 MB import limit."
                 matches.append(member)
 
             if len(matches) > 1:
-                raise RepositoryIngestionError(
-                    "Repository contains multiple SCIP index sidecars."
-                )
+                return None, "Repository contains multiple SCIP index sidecars."
             if not matches:
-                return None
+                return None, None
 
             source_file = archive.extractfile(matches[0])
             if source_file is None:
-                raise RepositoryIngestionError(
-                    "Unable to read the SCIP index sidecar."
-                )
+                return None, "Unable to read the SCIP index sidecar."
 
             destination = (workspace / "scip-index.json").resolve()
             if not destination.is_relative_to(workspace.resolve()):
@@ -243,19 +238,18 @@ def _extract_scip_index(
                 while chunk := source_file.read(1024 * 1024):
                     copied += len(chunk)
                     if copied > MAX_SCIP_INDEX_SIZE:
-                        raise RepositoryIngestionError(
+                        return None, (
                             "SCIP index exceeds the 50 MB import limit."
                         )
                     output_file.write(chunk)
 
-            return str(destination)
+            return str(destination), None
 
-    except RepositoryIngestionError:
-        raise
     except (tarfile.TarError, OSError) as exc:
-        raise RepositoryIngestionError(
-            "Unable to safely extract SCIP index sidecar."
-        ) from exc
+        return None, (
+            "Unable to safely extract SCIP index sidecar: "
+            f"{type(exc).__name__}"
+        )
 
 
 def _extract_source_files(

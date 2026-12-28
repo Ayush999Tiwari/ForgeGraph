@@ -979,6 +979,13 @@ async def process_repository(
                 ):
                     changed_paths = None
                     previous_parsed_files = None
+            if snapshot.get("scip_index_path"):
+                # SCIP references span the full repository snapshot. Reparse
+                # every source file so definitions and byte offsets are
+                # resolved against current Cartograph AST symbols and text.
+                changed_paths = None
+                previous_parsed_files = None
+
             job.current_stage = "indexing"
             job.progress = 40
             job.commit_sha = commit_sha

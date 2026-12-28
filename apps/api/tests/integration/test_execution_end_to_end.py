@@ -223,18 +223,18 @@ async def test_execution_runs_plan_tools_in_real_docker_sandbox(
         execution = Execution(
             id=execution_id,
             conversation_id=conversation.id,
-            status="running",
+            status="queued",
             input="Create hello.py with a greet function and verify it compiles.",
             runtime_profile="python",
-            claim_generation=1,
+            claim_generation=0,
         )
         db.add(execution)
         await db.commit()
 
-        result = await execution_orchestrator._process_execution(
+        result = await execution_orchestrator.process_execution(
             db,
             execution_id,
-            claim_generation=1,
+            session_factory,
         )
 
         assert result["status"] == "completed"

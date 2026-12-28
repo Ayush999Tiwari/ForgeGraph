@@ -137,7 +137,21 @@ async def test_execution_runs_plan_tools_in_real_docker_sandbox(
                                 "    return f\"Hello, {name}!\"\n"
                             ),
                         },
-                    )
+                    ),
+                    _tool_call(
+                        "e2e-write-test",
+                        "write_file",
+                        {
+                            "path": "test_hello.py",
+                            "content": (
+                                "import unittest\n"
+                                "from hello import greet\n\n"
+                                "class TestGreet(unittest.TestCase):\n"
+                                "    def test_greet(self):\n"
+                                "        self.assertEqual(greet('Ayush'), 'Hello, Ayush!')\n"
+                            ),
+                        },
+                    ),
                 ]
             )
 
@@ -158,6 +172,14 @@ async def test_execution_runs_plan_tools_in_real_docker_sandbox(
             return FakeResponse(
                 tool_calls=[
                     _tool_call(
+                        "e2e-test-hello",
+                        "run_command",
+                        {
+                            "command": ["python", "-m", "unittest", "-q"],
+                            "timeout_seconds": 30,
+                        },
+                    ),
+                    _tool_call(
                         "e2e-compile-hello",
                         "run_command",
                         {
@@ -167,10 +189,11 @@ async def test_execution_runs_plan_tools_in_real_docker_sandbox(
                                 "compileall",
                                 "-q",
                                 "hello.py",
+                                "test_hello.py",
                             ],
                             "timeout_seconds": 30,
                         },
-                    )
+                    ),
                 ]
             )
 
@@ -179,6 +202,11 @@ async def test_execution_runs_plan_tools_in_real_docker_sandbox(
                 content=json.dumps(
                     {
                         "verification_passed": True,
+                        "tests_passed": True,
+                        "build_passed": True,
+                        "summary": (
+                            "The unittest suite and Python compilation both passed."
+                        ),
                         "acceptance_criteria_results": [
                             {
                                 "criterion": "hello.py defines greet(name) and returns a greeting.",
@@ -263,15 +291,19 @@ async def test_execution_runs_plan_tools_in_real_docker_sandbox(
             "def greet(name: str) -> str:\n"
             "    return f\"Hello, {name}!\"\n"
         )
+        assert (workspace / "test_hello.py").is_file()
 
         await db.refresh(execution)
         assert execution.status == "completed"
 
         output = json.loads(execution.output)
         assert output["verification_passed"] is True
-        assert output["commands_executed"]
-        assert output["commands_executed"][0]["exit_code"] == 0
-        assert output["artifacts"]["artifact_count"] == 1
+        assert len(output["commands_executed"]) == 2
+        assert all(
+            command["exit_code"] == 0
+            for command in output["commands_executed"]
+        )
+        assert output["artifacts"]["artifact_count"] == 2
 
         sandbox_result = await db.execute(
             select(Sandbox).where(Sandbox.execution_id == execution_id)

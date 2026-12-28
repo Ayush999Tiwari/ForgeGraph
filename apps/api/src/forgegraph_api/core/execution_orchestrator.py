@@ -2952,6 +2952,14 @@ async def _process_execution(
                 step_type = step_data.get("type")
                 step_tools = tool_definitions
 
+                if step_type == "verify":
+                    step_data["prior_findings"] = _findings_for_prompt(
+                        await _collect_step_results(db, execution_id),
+                        MAX_FINDINGS_PROMPT_CHARS,
+                    )
+                    if step_data.get("verification_mode") == "artifact":
+                        step_tools = []
+
                 if step_type in {"implement", "modify"}:
                     cartograph_context = await build_step_cartograph_context(
                         db=db,
@@ -2997,7 +3005,13 @@ async def _process_execution(
                         cartograph_context = await build_step_cartograph_context(
                             db=db,
                             execution_id=execution_id,
-                            expected_files=step_data.get("expected_files", []),
+                            expected_files=(
+                                step_data.get("expected_files")
+                                or _select_source_targets(
+                                    step_data,
+                                    repository_context,
+                                )
+                            ),
                             step_description=step_data.get("description", ""),
                             include_impact=False,
                         )
@@ -3006,16 +3020,6 @@ async def _process_execution(
                             "status": "unavailable",
                             "warnings": [str(exc)[:500]],
                         }
-
-                elif step_type == "verify":
-                    step_data["prior_findings"] = _findings_for_prompt(
-                        await _collect_step_results(db, execution_id),
-                        MAX_FINDINGS_PROMPT_CHARS,
-                    )
-
-                    # A read-only verification has nothing to execute.
-                    if step_data.get("verification_mode") == "artifact":
-                        step_tools = []
 
                 step_data["cartograph_context"] = cartograph_context
 

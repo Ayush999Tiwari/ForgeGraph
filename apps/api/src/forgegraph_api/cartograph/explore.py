@@ -46,6 +46,36 @@ def _chunk_identity(chunk: dict[str, Any]) -> tuple[Any, ...]:
     )
 
 
+def _append_chunks(
+    items: list[dict[str, Any]],
+    *,
+    source_chunks: list[dict[str, Any]],
+    seen_chunks: set[tuple[Any, ...]],
+    remaining_characters: int,
+) -> int:
+    for item in items:
+        if not isinstance(item, dict) or not item.get("content"):
+            continue
+        identity = _chunk_identity(item)
+        if identity in seen_chunks:
+            continue
+        size = len(
+            json.dumps(
+                item,
+                ensure_ascii=False,
+                default=str,
+                separators=(",", ":"),
+            )
+        )
+        if size > remaining_characters:
+            continue
+        source_chunks.append(item)
+        seen_chunks.add(identity)
+        remaining_characters -= size
+
+    return remaining_characters
+
+
 async def cartograph_explore(
     *,
     query: str = "",
@@ -203,29 +233,6 @@ async def cartograph_explore(
         source_chunks = []
         seen_chunks = set()
 
-        def append_chunks(items: list[dict[str, Any]]) -> None:
-            nonlocal remaining_characters
-
-            for item in items:
-                if not isinstance(item, dict) or not item.get("content"):
-                    continue
-                identity = _chunk_identity(item)
-                if identity in seen_chunks:
-                    continue
-                size = len(
-                    json.dumps(
-                        item,
-                        ensure_ascii=False,
-                        default=str,
-                        separators=(",", ":"),
-                    )
-                )
-                if size > remaining_characters:
-                    continue
-                source_chunks.append(item)
-                seen_chunks.add(identity)
-                remaining_characters -= size
-
         if normalized_files and remaining_characters > 0:
             exact_evidence = await retrieve_indexed_file_context(
                 db=db,
@@ -234,10 +241,20 @@ async def cartograph_explore(
                 max_chunks=min(max_results, 8),
                 max_characters=remaining_characters,
             )
-            append_chunks(exact_evidence.get("source_chunks", []))
+            remaining_characters = _append_chunks(
+                exact_evidence.get("source_chunks", []),
+                source_chunks=source_chunks,
+                seen_chunks=seen_chunks,
+                remaining_characters=remaining_characters,
+            )
             warnings.extend(exact_evidence.get("warnings", []))
 
-        append_chunks(search_hits)
+        remaining_characters = _append_chunks(
+            search_hits,
+            source_chunks=source_chunks,
+            seen_chunks=seen_chunks,
+            remaining_characters=remaining_characters,
+        )
 
         related_paths = []
         if impact_report and impact_report.get("available"):
@@ -267,7 +284,12 @@ async def cartograph_explore(
                 max_chunks=min(max_results, 8),
                 max_characters=remaining_characters,
             )
-            append_chunks(related_evidence.get("source_chunks", []))
+            remaining_characters = _append_chunks(
+                related_evidence.get("source_chunks", []),
+                source_chunks=source_chunks,
+                seen_chunks=seen_chunks,
+                remaining_characters=remaining_characters,
+            )
             warnings.extend(related_evidence.get("warnings", []))
 
         repository_results.append(

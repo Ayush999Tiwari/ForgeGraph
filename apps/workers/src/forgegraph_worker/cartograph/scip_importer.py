@@ -191,7 +191,8 @@ def _symbol_display_names(index: dict[str, Any]) -> dict[str, tuple[str, Any]]:
                     item.get("kind"),
                 )
 
-    for item in index.get("external_symbols", []):
+    external_symbols = _value(index, "external_symbols", "externalSymbols") or []
+    for item in external_symbols:
         if not isinstance(item, dict):
             continue
         symbol = item.get("symbol")
@@ -240,6 +241,10 @@ def import_scip_index(
         for item in parsed_files
         if isinstance(item, dict) and isinstance(item.get("file_path"), str)
     }
+    metadata = index.get("metadata") or {}
+    if not isinstance(metadata, dict):
+        raise SCIPImportError("SCIP index metadata must be an object.")
+
     symbol_metadata = _symbol_display_names(index)
     definitions: dict[str, tuple[str, str]] = {}
     references_by_path: dict[str, list[dict[str, Any]]] = {}
@@ -404,9 +409,7 @@ def import_scip_index(
             for item in items
         ),
         "producer": (
-            (index.get("metadata") or {})
-            .get("tool_info", (index.get("metadata") or {}).get("toolInfo", {}))
-            .get("name")
-        ),
+            _value(metadata, "tool_info", "toolInfo") or {}
+        ).get("name"),
         "protocol": "SCIP",
     }

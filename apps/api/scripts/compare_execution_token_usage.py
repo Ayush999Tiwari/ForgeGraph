@@ -16,6 +16,7 @@ async def load_execution_usage(db, execution_id: UUID) -> dict:
             Execution.id,
             Execution.input,
             Execution.status,
+            Execution.repository_snapshot_manifest,
         ).where(Execution.id == execution_id)
     )
     execution = execution_result.one_or_none()
@@ -50,6 +51,7 @@ async def load_execution_usage(db, execution_id: UUID) -> dict:
         "execution_id": str(execution.id),
         "input": execution.input,
         "status": execution.status,
+        "repository_snapshot_manifest": execution.repository_snapshot_manifest or [],
         "round_count": len(rounds),
         "usage_round_count": len(usage_rounds),
         "missing_usage_round_count": len(rounds) - len(usage_rounds),
@@ -74,6 +76,10 @@ def compare_usage(baseline: dict, optimized: dict) -> dict:
         and baseline["providers"] == optimized["providers"]
         and baseline["models"] == optimized["models"]
     )
+    same_repository_snapshot = (
+        baseline["repository_snapshot_manifest"]
+        == optimized["repository_snapshot_manifest"]
+    )
     complete_usage = (
         baseline["usage_round_count"] > 0
         and optimized["usage_round_count"] > 0
@@ -84,7 +90,13 @@ def compare_usage(baseline: dict, optimized: dict) -> dict:
         baseline["status"] == "completed"
         and optimized["status"] == "completed"
     )
-    comparable = same_input and same_models and complete_usage and completed
+    comparable = (
+        same_input
+        and same_models
+        and same_repository_snapshot
+        and complete_usage
+        and completed
+    )
 
     result = {
         "baseline": {key: value for key, value in baseline.items() if key != "input"},
@@ -93,6 +105,7 @@ def compare_usage(baseline: dict, optimized: dict) -> dict:
         "checks": {
             "same_input": same_input,
             "same_provider_and_model": same_models,
+            "same_repository_snapshot": same_repository_snapshot,
             "complete_provider_usage": complete_usage,
             "both_completed": completed,
         },

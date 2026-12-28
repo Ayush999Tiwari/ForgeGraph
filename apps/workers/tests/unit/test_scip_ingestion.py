@@ -1,8 +1,6 @@
 import io
 import tarfile
 
-import pytest
-
 from forgegraph_worker.repository_ingestion import _extract_scip_index
 
 

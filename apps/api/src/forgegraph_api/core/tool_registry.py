@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, ClassVar
 
+from forgegraph_api.cartograph.explore import cartograph_explore
 from forgegraph_api.core.sandbox import docker_sandbox_provider
 from forgegraph_api.core.workspace import (
     list_workspace_files,
@@ -1047,5 +1048,60 @@ tool_registry.register(
         "additionalProperties": False,
     },
     handler=plan_build,
+    context_aware=True,
+)
+
+tool_registry.register(
+    name="cartograph_explore",
+    description=(
+        "Explore an existing repository through Cartograph in one bounded call. "
+        "Use this instead of workspace inspection or repeated file-reading calls. "
+        "Returns hybrid semantic/symbol/identifier matches, exact indexed source "
+        "chunks, transitive impact relationships, and relevant regression tests. "
+        "Provide a query, focus_files, or focus_symbols. Source is taken only from "
+        "the indexed repository snapshot; warnings identify missing evidence."
+    ),
+    parameters={
+        "type": "object",
+        "properties": {
+            "query": {
+                "type": "string",
+                "default": "",
+                "description": (
+                    "Natural-language or code identifier query. May be empty "
+                    "when focus_files or focus_symbols are supplied."
+                ),
+            },
+            "focus_files": {
+                "type": "array",
+                "items": {"type": "string"},
+                "maxItems": 20,
+                "description": "Indexed repository-relative files to inspect and trace.",
+            },
+            "focus_symbols": {
+                "type": "array",
+                "items": {"type": "string"},
+                "maxItems": 20,
+                "description": "Symbol names or qualified names to trace through callers.",
+            },
+            "max_results": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 12,
+                "default": 8,
+            },
+            "token_budget": {
+                "type": "integer",
+                "minimum": 200,
+                "maximum": 1200,
+                "default": 1000,
+                "description": (
+                    "Approximate source-context token budget for the combined result."
+                ),
+            },
+        },
+        "additionalProperties": False,
+    },
+    handler=cartograph_explore,
     context_aware=True,
 )

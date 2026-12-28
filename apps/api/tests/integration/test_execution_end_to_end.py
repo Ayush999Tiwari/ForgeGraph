@@ -9,6 +9,8 @@ from docker.errors import DockerException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from forgegraph_api.models.agent_plan import ExecutionPlan, ExecutionPlanStep
+
 from forgegraph_api.core import execution_orchestrator
 from forgegraph_api.core.sandbox import docker_sandbox_provider
 from forgegraph_api.models.conversation import Conversation
@@ -112,6 +114,7 @@ async def test_execution_runs_plan_tools_in_real_docker_sandbox(
             }
         ],
     }
+    execution_id = uuid4()
     call_count = 0
 
     async def fake_generate_completion(messages, **kwargs):
@@ -195,8 +198,24 @@ async def test_execution_runs_plan_tools_in_real_docker_sandbox(
                 content="Created hello.py and successfully compiled it in Docker."
             )
 
+        async with session_factory() as debug_db:
+            failed_steps = await debug_db.execute(
+                select(
+                    ExecutionPlanStep.step_key,
+                    ExecutionPlanStep.error_message,
+                )
+                .join(
+                    ExecutionPlan,
+                    ExecutionPlan.id == ExecutionPlanStep.plan_id,
+                )
+                .where(ExecutionPlan.execution_id == execution_id)
+            )
+            failure_details = failed_steps.all()
+
         raise AssertionError(
-            f"Unexpected LLM call {call_count}; the execution flow changed."
+            f"Unexpected LLM call {call_count}; "
+            f"prior step errors={failure_details}; "
+            f"messages={messages[-2:]}"
         )
 
     monkeypatch.setattr(
@@ -205,7 +224,6 @@ async def test_execution_runs_plan_tools_in_real_docker_sandbox(
         fake_generate_completion,
     )
 
-    execution_id = uuid4()
     async with session_factory() as db:
         user = User(
             email=f"{execution_id}@forgegraph-e2e.local",

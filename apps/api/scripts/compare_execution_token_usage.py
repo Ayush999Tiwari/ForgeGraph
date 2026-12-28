@@ -1,7 +1,6 @@
 import argparse
 import asyncio
 import json
-from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy import select

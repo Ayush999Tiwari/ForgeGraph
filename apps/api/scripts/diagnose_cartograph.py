@@ -138,7 +138,7 @@ async def diagnose_full_context() -> None:
                     "sources": item.get("sources"),
                 })
 
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         logger.exception("Full context retrieval failed")
         print(
             f"FULL CONTEXT ERROR: {type(exc).__name__}: {exc}"

@@ -29,9 +29,10 @@ def test_extracts_only_explicit_scip_sidecar(tmp_path) -> None:
         },
     )
 
-    result = _extract_scip_index(archive_path, workspace)
+    result, error = _extract_scip_index(archive_path, workspace)
 
     assert result is not None
+    assert error is None
     assert (workspace / "scip-index.json").read_bytes() == b'{"documents":[]}'
 
 
@@ -44,7 +45,7 @@ def test_missing_scip_sidecar_returns_none(tmp_path) -> None:
         {"repo/src/app.py": b"print('hello')"},
     )
 
-    assert _extract_scip_index(archive_path, workspace) is None
+    assert _extract_scip_index(archive_path, workspace) == (None, None)
 
 
 def test_multiple_scip_sidecars_are_rejected(tmp_path) -> None:
@@ -59,8 +60,7 @@ def test_multiple_scip_sidecars_are_rejected(tmp_path) -> None:
         },
     )
 
-    with pytest.raises(
-        RepositoryIngestionError,
-        match="multiple SCIP index sidecars",
-    ):
-        _extract_scip_index(archive_path, workspace)
+    result, error = _extract_scip_index(archive_path, workspace)
+
+    assert result is None
+    assert error == "Repository contains multiple SCIP index sidecars."

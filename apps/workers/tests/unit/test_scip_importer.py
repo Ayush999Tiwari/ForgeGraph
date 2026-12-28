@@ -231,3 +231,55 @@ def test_scip_enclosing_ranges_create_scoped_symbols_when_ast_misses_them(
     assert reference["source_symbol"] == parsed["symbols"][1]["qualified_name"]
     assert reference["target_symbol"] == parsed["symbols"][0]["qualified_name"]
     assert reference["resolution_status"] == "resolved"
+
+
+
+def test_scip_import_rejects_non_object_documents(tmp_path) -> None:
+    index_path = tmp_path / "index.scip.json"
+    index_path.write_text(
+        json.dumps({"documents": [None]}),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(SCIPImportError, match="document must be an object"):
+        import_scip_index(str(index_path), [])
+
+
+def test_scip_import_falls_back_from_malformed_enclosing_range(
+    tmp_path,
+) -> None:
+    parsed = parsed_file(
+        "src/greet.py",
+        "def greet():\n    return 'hello'\n",
+        "greet",
+    )
+    symbol = "scip-python python demo 1.0.0 src/greet.py/greet()."
+    index = {
+        "documents": [
+            {
+                "relative_path": "src/greet.py",
+                "symbols": [
+                    {
+                        "symbol": symbol,
+                        "kind": 17,
+                        "display_name": "greet",
+                    }
+                ],
+                "occurrences": [
+                    {
+                        "range": [0, 4, 0, 9],
+                        "enclosing_range": {"invalid": True},
+                        "symbol": symbol,
+                        "symbol_roles": 1,
+                    }
+                ],
+            }
+        ]
+    }
+    index_path = tmp_path / "index.scip.json"
+    index_path.write_text(json.dumps(index), encoding="utf-8")
+
+    result = import_scip_index(str(index_path), [parsed])
+
+    assert result["definition_count"] == 1
+    assert result["status"] == "imported"

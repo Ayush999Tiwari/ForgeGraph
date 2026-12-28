@@ -12,6 +12,7 @@ from forgegraph_api.models.cartograph import (
 from forgegraph_api.models.project import Project
 from forgegraph_api.models.repository import Repository
 from forgegraph_api.models.user import User
+
 from forgegraph_worker.cartograph.persistence import persist_repository_index
 from forgegraph_worker.cartograph.scip_importer import import_scip_index
 

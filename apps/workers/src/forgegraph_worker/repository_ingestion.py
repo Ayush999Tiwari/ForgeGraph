@@ -4,6 +4,7 @@ import tarfile
 import tempfile
 from pathlib import Path, PurePosixPath
 from urllib.parse import urlsplit
+
 import httpx
 
 from forgegraph_worker.cartograph.language_registry import (
@@ -33,6 +34,15 @@ IGNORED_DIRECTORIES = {
     "coverage",
     ".turbo",
     ".cache",
+    ".forgegraph",
+    ".forgegraph-artifacts",
+    "forgegraph-artifacts",
+    ".pytest_cache",
+    ".ruff_cache",
+    ".mypy_cache",
+    ".tox",
+    ".nox",
+    ".hypothesis",
 }
 
 

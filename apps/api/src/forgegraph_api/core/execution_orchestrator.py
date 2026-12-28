@@ -1203,8 +1203,10 @@ async def build_step_cartograph_context(
                     "source_chunks": [],
                     "source_characters": 0,
                     "warnings": [
-                        "The shared step-level Cartograph source budget was "
-                        "exhausted before this repository could be hydrated."
+                        (
+                            "The shared step-level Cartograph source budget was "
+                            "exhausted before this repository could be hydrated."
+                        )
                     ],
                 }
 

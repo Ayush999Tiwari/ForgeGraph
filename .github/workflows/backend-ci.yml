@@ -38,6 +38,7 @@ jobs:
       GITHUB_CLIENT_SECRET: ci-test-client-secret
       GITHUB_REDIRECT_URI: http://localhost/callback
       GITHUB_TOKEN_ENCRYPTION_KEY: MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA=
+      SANDBOX_IMAGE: python:3.12-slim
     strategy:
       fail-fast: false
       matrix:

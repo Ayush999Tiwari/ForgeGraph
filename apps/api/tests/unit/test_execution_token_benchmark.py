@@ -15,6 +15,12 @@ def usage_summary(
         "execution_id": execution_id,
         "input": "Create and verify the same module.",
         "status": "completed",
+        "repository_snapshot_manifest": [
+            {
+                "repository": "Ayush999Tiwari/ForgeGraph",
+                "commit_sha": "abc123",
+            }
+        ],
         "round_count": 2,
         "usage_round_count": 2,
         "missing_usage_round_count": 0,

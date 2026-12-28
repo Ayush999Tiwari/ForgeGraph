@@ -52,6 +52,10 @@ from forgegraph_worker.cartograph.indexer import index_repository
 from forgegraph_worker.cartograph.persistence import (
     persist_repository_index,
 )
+from forgegraph_worker.cartograph.scip_importer import (
+    SCIPImportError,
+    import_scip_index,
+)
 from forgegraph_worker.database import SessionLocal, close_database, engine
 from forgegraph_worker.repository_ingestion import (
     RepositoryIngestionError,
@@ -997,6 +1001,36 @@ async def process_repository(
                     job,
                     "Cartograph repository indexing failed.",
                 )
+            scip_index_path = snapshot.get("scip_index_path")
+            if scip_index_path:
+                try:
+                    index_result["scip_metadata"] = import_scip_index(
+                        scip_index_path,
+                        index_result["parsed_files"],
+                    )
+                except SCIPImportError as exc:
+                    index_result["scip_metadata"] = {
+                        "status": "rejected",
+                        "reason": str(exc)[:500],
+                    }
+                summary = index_result["summary"]
+                summary["symbols"] = sum(
+                    file.get("symbol_count", len(file.get("symbols", [])))
+                    for file in index_result["parsed_files"]
+                )
+                all_references = [
+                    reference
+                    for file in index_result["parsed_files"]
+                    for reference in file.get("references", [])
+                ]
+                summary["symbol_references"] = len(all_references)
+                summary["resolved_symbol_references"] = sum(
+                    reference.get("resolution_status") == "resolved"
+                    for reference in all_references
+                )
+            else:
+                index_result["scip_metadata"] = {"status": "not_provided"}
+
             summary = index_result["summary"]
             job.current_stage = "generating_embeddings"
             job.progress = 70

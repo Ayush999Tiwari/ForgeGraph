@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
+from docker.errors import DockerException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
@@ -61,7 +62,7 @@ async def test_execution_runs_plan_tools_in_real_docker_sandbox(
 ):
     try:
         docker_sandbox_provider.client.ping()
-    except Exception as exc:
+    except DockerException as exc:
         if os.getenv("CI"):
             pytest.fail(f"Docker is required for the CI end-to-end test: {exc}")
         pytest.skip(f"Docker is unavailable: {exc}")

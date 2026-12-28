@@ -181,7 +181,7 @@ async def test_execution_runs_plan_tools_in_real_docker_sandbox(
                         "verification_passed": True,
                         "acceptance_criteria_results": [
                             {
-                                "criterion": "hello.py compiles",
+                                "criterion": "hello.py defines greet(name) and returns a greeting.",
                                 "passed": True,
                                 "evidence": (
                                     "The sandbox compileall command exited with 0."

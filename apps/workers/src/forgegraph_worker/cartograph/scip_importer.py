@@ -236,6 +236,18 @@ def import_scip_index(
     if not isinstance(documents, list) or len(documents) > MAX_SCIP_DOCUMENTS:
         raise SCIPImportError("SCIP index documents are missing or exceed the limit.")
 
+    for document in documents:
+        if not isinstance(document, dict):
+            raise SCIPImportError("SCIP document must be an object.")
+        if not isinstance(document.get("symbols", []), list):
+            raise SCIPImportError("SCIP document symbols must be a list.")
+        if not isinstance(document.get("occurrences", []), list):
+            raise SCIPImportError("SCIP document occurrences must be a list.")
+
+    external_symbols = _value(index, "external_symbols", "externalSymbols") or []
+    if not isinstance(external_symbols, list):
+        raise SCIPImportError("SCIP external_symbols must be a list.")
+
     parsed_by_path = {
         item["file_path"]: item
         for item in parsed_files
@@ -300,7 +312,10 @@ def import_scip_index(
                 _value(occurrence, "enclosing_range", "enclosingRange")
                 or range_value
             )
-            definition_lines = _line_range(definition_range) or source_range
+            definition_lines = _line_range(definition_range)
+            if definition_lines is None:
+                definition_range = range_value
+                definition_lines = source_range
             start_line, end_line = definition_lines
             start_byte = _byte_offset(
                 source,

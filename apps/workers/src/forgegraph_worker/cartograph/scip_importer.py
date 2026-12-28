@@ -244,6 +244,9 @@ def import_scip_index(
     metadata = index.get("metadata") or {}
     if not isinstance(metadata, dict):
         raise SCIPImportError("SCIP index metadata must be an object.")
+    tool_info = _value(metadata, "tool_info", "toolInfo") or {}
+    if not isinstance(tool_info, dict):
+        raise SCIPImportError("SCIP tool_info metadata must be an object.")
 
     symbol_metadata = _symbol_display_names(index)
     definitions: dict[str, tuple[str, str]] = {}
@@ -408,8 +411,6 @@ def import_scip_index(
             for items in references_by_path.values()
             for item in items
         ),
-        "producer": (
-            _value(metadata, "tool_info", "toolInfo") or {}
-        ).get("name"),
+        "producer": tool_info.get("name"),
         "protocol": "SCIP",
     }

@@ -38,7 +38,15 @@ async def load_execution_usage(db, execution_id: UUID) -> dict:
     )
     rounds = round_result.all()
 
-    usage_rounds = [row for row in rounds if row.prompt_tokens is not None]
+    usage_rounds = [
+        row
+        for row in rounds
+        if (
+            row.prompt_tokens is not None
+            and row.completion_tokens is not None
+            and row.total_tokens is not None
+        )
+    ]
     return {
         "execution_id": str(execution.id),
         "input": execution.input,
@@ -62,11 +70,15 @@ async def load_execution_usage(db, execution_id: UUID) -> dict:
 def compare_usage(baseline: dict, optimized: dict) -> dict:
     same_input = baseline["input"] == optimized["input"]
     same_models = (
-        baseline["providers"] == optimized["providers"]
+        bool(baseline["providers"])
+        and bool(baseline["models"])
+        and baseline["providers"] == optimized["providers"]
         and baseline["models"] == optimized["models"]
     )
     complete_usage = (
-        baseline["missing_usage_round_count"] == 0
+        baseline["usage_round_count"] > 0
+        and optimized["usage_round_count"] > 0
+        and baseline["missing_usage_round_count"] == 0
         and optimized["missing_usage_round_count"] == 0
     )
     completed = (

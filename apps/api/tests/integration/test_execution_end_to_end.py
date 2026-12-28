@@ -96,7 +96,7 @@ async def test_execution_runs_plan_tools_in_real_docker_sandbox(
     )
 
     plan = {
-        "goal": "Create and compile a small Python module.",
+        "goal": "Create and test a small Python module.",
         "risk_level": "low",
         "requires_human_approval": False,
         "steps": [
@@ -216,7 +216,7 @@ async def test_execution_runs_plan_tools_in_real_docker_sandbox(
             return FakeResponse(content=json.dumps(plan))
 
         return FakeResponse(
-            content="Created hello.py and verified it with unittest and compileall in Docker."
+            content="Created hello.py and verified it with unittest in Docker."
         )
 
     monkeypatch.setattr(
@@ -245,7 +245,7 @@ async def test_execution_runs_plan_tools_in_real_docker_sandbox(
             id=execution_id,
             conversation_id=conversation.id,
             status="queued",
-            input="Create hello.py with a greet function and verify it compiles.",
+            input="Create hello.py with a greet function and test it.",
             runtime_profile="python",
             claim_generation=0,
         )

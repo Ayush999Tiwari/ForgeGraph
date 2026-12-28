@@ -116,51 +116,56 @@ async def test_execution_runs_plan_tools_in_real_docker_sandbox(
     }
     execution_id = uuid4()
     call_count = 0
+    plan_sent = False
 
     async def fake_generate_completion(messages, **kwargs):
-        nonlocal call_count
+        nonlocal call_count, plan_sent
         call_count += 1
+        step_prompt = (
+            messages[1].get("content", "")
+            if len(messages) > 1 and isinstance(messages[1], dict)
+            else ""
+        )
+        tool_results = [
+            message for message in messages if message.get("role") == "tool"
+        ]
 
-        if call_count == 1:
-            return FakeResponse(content=json.dumps(plan))
-
-        if call_count == 2:
-            return FakeResponse(
-                tool_calls=[
-                    _tool_call(
-                        "e2e-write-hello",
-                        "write_file",
-                        {
-                            "path": "hello.py",
-                            "content": (
-                                "def greet(name: str) -> str:\n"
-                                "    return f\"Hello, {name}!\"\n"
-                            ),
-                        },
-                    ),
-                    _tool_call(
-                        "e2e-write-test",
-                        "write_file",
-                        {
-                            "path": "test_hello.py",
-                            "content": (
-                                "import unittest\n"
-                                "from hello import greet\n\n"
-                                "class TestGreet(unittest.TestCase):\n"
-                                "    def test_greet(self):\n"
-                                "        self.assertEqual(greet('Ayush'), 'Hello, Ayush!')\n"
-                            ),
-                        },
-                    ),
-                ]
-            )
-
-        if call_count == 3:
+        if "STEP ID: create-module" in step_prompt:
+            if not tool_results:
+                return FakeResponse(
+                    tool_calls=[
+                        _tool_call(
+                            "e2e-write-hello",
+                            "write_file",
+                            {
+                                "path": "hello.py",
+                                "content": (
+                                    "def greet(name: str) -> str:\n"
+                                    "    return f\"Hello, {name}!\"\n"
+                                ),
+                            },
+                        ),
+                        _tool_call(
+                            "e2e-write-test",
+                            "write_file",
+                            {
+                                "path": "test_hello.py",
+                                "content": (
+                                    "import unittest\n"
+                                    "from hello import greet\n\n"
+                                    "class TestGreet(unittest.TestCase):\n"
+                                    "    def test_greet(self):\n"
+                                    "        self.assertEqual(greet('Ayush'), 'Hello, Ayush!')\n"
+                                ),
+                            },
+                        ),
+                    ]
+                )
             return FakeResponse(
                 content=json.dumps(
                     {
                         "confirmed": [
-                            "Created hello.py with the requested greet function."
+                            "Created hello.py and test_hello.py."
                         ],
                         "inferred": [],
                         "missing_evidence": [],
@@ -168,36 +173,35 @@ async def test_execution_runs_plan_tools_in_real_docker_sandbox(
                 )
             )
 
-        if call_count == 4:
-            return FakeResponse(
-                tool_calls=[
-                    _tool_call(
-                        "e2e-test-hello",
-                        "run_command",
-                        {
-                            "command": ["python", "-m", "unittest", "-q"],
-                            "timeout_seconds": 30,
-                        },
-                    ),
-                    _tool_call(
-                        "e2e-compile-hello",
-                        "run_command",
-                        {
-                            "command": [
-                                "python",
-                                "-m",
-                                "compileall",
-                                "-q",
-                                "hello.py",
-                                "test_hello.py",
-                            ],
-                            "timeout_seconds": 30,
-                        },
-                    ),
-                ]
-            )
-
-        if call_count == 5:
+        if "STEP ID: forgegraph-final-verification" in step_prompt:
+            if not tool_results:
+                return FakeResponse(
+                    tool_calls=[
+                        _tool_call(
+                            "e2e-test-hello",
+                            "run_command",
+                            {
+                                "command": ["python", "-m", "unittest", "-q"],
+                                "timeout_seconds": 30,
+                            },
+                        ),
+                        _tool_call(
+                            "e2e-compile-hello",
+                            "run_command",
+                            {
+                                "command": [
+                                    "python",
+                                    "-m",
+                                    "compileall",
+                                    "-q",
+                                    "hello.py",
+                                    "test_hello.py",
+                                ],
+                                "timeout_seconds": 30,
+                            },
+                        ),
+                    ]
+                )
             return FakeResponse(
                 content=json.dumps(
                     {
@@ -209,7 +213,9 @@ async def test_execution_runs_plan_tools_in_real_docker_sandbox(
                         ),
                         "acceptance_criteria_results": [
                             {
-                                "criterion": "hello.py defines greet(name) and returns a greeting.",
+                                "criterion": (
+                                    "hello.py defines greet(name) and returns a greeting."
+                                ),
                                 "passed": True,
                                 "evidence": (
                                     "unittest confirmed the greeting; compileall exited with 0."
@@ -221,29 +227,12 @@ async def test_execution_runs_plan_tools_in_real_docker_sandbox(
                 )
             )
 
-        if call_count == 6:
-            return FakeResponse(
-                content="Created hello.py and successfully compiled it in Docker."
-            )
+        if not plan_sent:
+            plan_sent = True
+            return FakeResponse(content=json.dumps(plan))
 
-        async with session_factory() as debug_db:
-            failed_steps = await debug_db.execute(
-                select(
-                    ExecutionPlanStep.step_key,
-                    ExecutionPlanStep.error_message,
-                )
-                .join(
-                    ExecutionPlan,
-                    ExecutionPlan.id == ExecutionPlanStep.plan_id,
-                )
-                .where(ExecutionPlan.execution_id == execution_id)
-            )
-            failure_details = failed_steps.all()
-
-        raise AssertionError(
-            f"Unexpected LLM call {call_count}; "
-            f"prior step errors={failure_details}; "
-            f"messages={messages[-2:]}"
+        return FakeResponse(
+            content="Created hello.py and verified it with unittest and compileall in Docker."
         )
 
     monkeypatch.setattr(

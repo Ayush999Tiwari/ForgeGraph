@@ -16,13 +16,29 @@ jobs:
   backend:
     name: ${{ matrix.app }} checks
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: forgegraph_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d forgegraph_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
     env:
       DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/forgegraph_test
+      FORGEGRAPH_TEST_DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/forgegraph_test
       JWT_SECRET_KEY: ci-test-secret
       GITHUB_CLIENT_ID: ci-test-client
       GITHUB_CLIENT_SECRET: ci-test-client-secret
       GITHUB_REDIRECT_URI: http://localhost/callback
-      GITHUB_TOKEN_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef
+      GITHUB_TOKEN_ENCRYPTION_KEY: MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA=
+      SANDBOX_IMAGE: python:3.12-slim
     strategy:
       fail-fast: false
       matrix:
@@ -59,3 +75,10 @@ jobs:
 
       - name: Unit tests
         run: uv run pytest tests/unit -q
+
+      - name: Apply database migrations
+        working-directory: apps/api
+        run: uv run alembic upgrade head
+
+      - name: Integration tests
+        run: uv run pytest tests/integration -q

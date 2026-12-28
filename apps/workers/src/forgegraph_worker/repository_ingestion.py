@@ -17,6 +17,11 @@ MAX_ARCHIVE_SIZE = 100 * 1024 * 1024  # 100 MB
 MAX_EXTRACTED_SIZE = 200 * 1024 * 1024  # 200 MB
 MAX_FILE_SIZE = 5 * 1024 * 1024  # 5 MB
 MAX_SOURCE_FILES = 10_000
+MAX_SCIP_INDEX_SIZE = 50 * 1024 * 1024
+SCIP_INDEX_PATHS = {
+    ('.forgegraph', 'scip', 'index.scip.json'),
+    ('.scip', 'index.scip.json'),
+}
 
 
 SUPPORTED_EXTENSIONS = get_supported_extensions()
@@ -162,6 +167,11 @@ async def download_repository_snapshot(
             source_path,
             include_all_files,
         )
+        scip_index_path, scip_index_error = await asyncio.to_thread(
+            _extract_scip_index,
+            archive_path,
+            workspace,
+        )
 
         archive_path.unlink(missing_ok=True)
 
@@ -176,12 +186,71 @@ async def download_repository_snapshot(
             "commit_sha": commit_sha,
             "file_count": len(files),
             "files": files,
+            "scip_index_path": scip_index_path,
+            "scip_index_error": scip_index_error,
             "archive_size": downloaded_size,
         }
 
     except Exception:
         await asyncio.to_thread(shutil.rmtree, workspace, True)
         raise
+
+def _extract_scip_index(
+    archive_path: Path,
+    workspace: Path,
+) -> tuple[str | None, str | None]:
+    """Extract only an explicitly placed SCIP JSON sidecar from the archive."""
+    matches = []
+
+    try:
+        with tarfile.open(archive_path, mode="r:gz") as archive:
+            for member in archive:
+                if not member.isfile():
+                    continue
+
+                parts = PurePosixPath(member.name).parts
+                if len(parts) < 2:
+                    continue
+
+                relative_parts = parts[1:]
+                if tuple(relative_parts) not in SCIP_INDEX_PATHS:
+                    continue
+
+                if member.size <= 0 or member.size > MAX_SCIP_INDEX_SIZE:
+                    return None, "SCIP index exceeds the 50 MB import limit."
+                matches.append(member)
+
+            if len(matches) > 1:
+                return None, "Repository contains multiple SCIP index sidecars."
+            if not matches:
+                return None, None
+
+            source_file = archive.extractfile(matches[0])
+            if source_file is None:
+                return None, "Unable to read the SCIP index sidecar."
+
+            destination = (workspace / "scip-index.json").resolve()
+            if not destination.is_relative_to(workspace.resolve()):
+                raise RepositoryIngestionError("Unsafe SCIP index destination.")
+
+            with source_file, destination.open("xb") as output_file:
+                copied = 0
+                while chunk := source_file.read(1024 * 1024):
+                    copied += len(chunk)
+                    if copied > MAX_SCIP_INDEX_SIZE:
+                        return None, (
+                            "SCIP index exceeds the 50 MB import limit."
+                        )
+                    output_file.write(chunk)
+
+            return str(destination), None
+
+    except (tarfile.TarError, OSError) as exc:
+        return None, (
+            "Unable to safely extract SCIP index sidecar: "
+            f"{type(exc).__name__}"
+        )
+
 
 def _extract_source_files(
     archive_path: Path,

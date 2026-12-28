@@ -271,8 +271,12 @@ async def test_execution_runs_plan_tools_in_real_docker_sandbox(
 
         output = json.loads(execution.output)
         assert output["verification_passed"] is True
-        assert len(output["commands_executed"]) == 1
-        assert output["commands_executed"][0]["exit_code"] == 0
+        assert output["tool_errors"] == []
+        assert any(
+            step["step_id"] == "forgegraph-final-verification"
+            and step["status"] == "completed"
+            for step in output["steps"]
+        )
         assert output["artifacts"]["artifact_count"] == 2
 
         sandbox_result = await db.execute(

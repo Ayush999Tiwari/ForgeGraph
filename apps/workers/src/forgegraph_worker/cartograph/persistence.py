@@ -130,6 +130,10 @@ async def persist_repository_index(
                     "repository_metadata",
                     {},
                 ),
+                "scip": index_result.get(
+                    "scip_metadata",
+                    {"status": "not_provided"},
+                ),
             },
         )
 

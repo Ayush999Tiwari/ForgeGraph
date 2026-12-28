@@ -1,8 +1,7 @@
 import hashlib
 import json
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from typing import Any
-
 
 MAX_SCIP_INDEX_BYTES = 50 * 1024 * 1024
 MAX_SCIP_DOCUMENTS = 50_000
@@ -46,17 +45,14 @@ def _safe_relative_path(value: Any) -> str:
 
     normalized = value.replace("\\", "/")
     path = PurePosixPath(normalized)
-
     if path.is_absolute() or any(part in {"", ".", ".."} for part in path.parts):
         raise SCIPImportError("SCIP document path is not repository-relative.")
-
     return path.as_posix()
 
 
 def _line_range(value: Any) -> tuple[int, int] | None:
     if not isinstance(value, list) or len(value) not in {3, 4}:
         return None
-
     if not all(isinstance(part, int) and part >= 0 for part in value):
         return None
 
@@ -64,16 +60,10 @@ def _line_range(value: Any) -> tuple[int, int] | None:
     end_line = value[0] if len(value) == 3 else value[2]
     if end_line < start_line:
         return None
-
     return start_line + 1, end_line + 1
 
 
-def _byte_offset(
-    source: str,
-    line_number: int,
-    column: int,
-    encoding: str,
-) -> int:
+def _byte_offset(source: str, line_number: int, column: int, encoding: str) -> int:
     lines = source.splitlines(keepends=True)
     if line_number < 0 or line_number >= len(lines):
         return len(source.encode("utf-8"))
@@ -82,18 +72,17 @@ def _byte_offset(
     line = lines[line_number].rstrip("\r\n")
 
     if encoding == "UTF8CodeUnitOffsetFromLineStart":
-        line_bytes = line.encode("utf-8")
-        column_bytes = min(column, len(line_bytes))
+        column_bytes = min(column, len(line.encode("utf-8")))
     elif encoding == "UTF16CodeUnitOffsetFromLineStart":
-        consumed = 0
+        consumed_units = 0
         column_bytes = 0
         for character in line:
             width = len(character.encode("utf-16-le")) // 2
-            if consumed + width > column:
+            if consumed_units + width > column:
                 break
-            consumed += width
+            consumed_units += width
             column_bytes += len(character.encode("utf-8"))
-            if consumed == column:
+            if consumed_units == column:
                 break
     else:
         column_bytes = len(line[:column].encode("utf-8"))
@@ -156,17 +145,10 @@ def _ensure_local_symbol(
         return existing
 
     digest = hashlib.sha256(symbol.encode("utf-8")).hexdigest()[:24]
-    qualified_name = f"scip::{digest}"
-    name = (display_name or symbol.rsplit("/", 1)[-1])[:255]
-    if isinstance(kind, int):
-        kind_name = _KIND_NAMES.get(kind, "symbol")
-    else:
-        kind_name = str(kind or "symbol").lower()[:30]
-
     created = {
-        "name": name,
-        "qualified_name": qualified_name,
-        "kind": kind_name,
+        "name": (display_name or symbol.rsplit("/", 1)[-1])[:255],
+        "qualified_name": f"scip::{digest}",
+        "kind": _KIND_NAMES.get(kind, "symbol") if isinstance(kind, int) else "symbol",
         "language": parsed_file.get("language", "unknown"),
         "parent": None,
         "children": [],
@@ -214,14 +196,12 @@ def import_scip_index(
     index_path: str,
     parsed_files: list[dict[str, Any]],
 ) -> dict[str, Any]:
-    """Merge SCIP symbol definitions and exact references into parsed Cartograph files.
+    """Merge SCIP definitions and exact references into Cartograph parse results.
 
-    The SCIP JSON must be produced by the official `scip print --json` command.
-    Existing source text always comes from the repository snapshot parsed by
-    Cartograph; SCIP document text is never used as source evidence.
+    Input is the JSON output of the official `scip print --json` command.
+    Repository source text is always taken from Cartograph's parsed snapshot;
+    text embedded in the SCIP index is never used as source evidence.
     """
-    from pathlib import Path
-
     path = Path(index_path)
     if not path.is_file():
         raise SCIPImportError("SCIP JSON index file does not exist.")
@@ -242,20 +222,13 @@ def import_scip_index(
         raise SCIPImportError("SCIP index documents are missing or exceed the limit.")
 
     parsed_by_path = {
-        item.get("file_path"): item
+        item["file_path"]: item
         for item in parsed_files
         if isinstance(item, dict) and isinstance(item.get("file_path"), str)
     }
     symbol_metadata = _symbol_display_names(index)
-    metadata = index.get("metadata") or {}
-    position_encoding = _value(
-        metadata,
-        "position_encoding",
-        "positionEncoding",
-    ) or "UTF32CodeUnitOffsetFromLineStart"
-
     definitions: dict[str, tuple[str, str]] = {}
-    pending_references = []
+    references_by_path: dict[str, list[dict[str, Any]]] = {}
     occurrence_count = 0
     skipped_documents = 0
 
@@ -274,10 +247,16 @@ def import_scip_index(
         occurrences = document.get("occurrences", [])
         if not isinstance(occurrences, list):
             raise SCIPImportError("SCIP document occurrences must be a list.")
-
         occurrence_count += len(occurrences)
         if occurrence_count > MAX_SCIP_OCCURRENCES:
             raise SCIPImportError("SCIP index contains too many occurrences.")
+
+        encoding = _value(
+            document,
+            "position_encoding",
+            "positionEncoding",
+        ) or "UTF32CodeUnitOffsetFromLineStart"
+        source = parsed_file.get("source_code", "")
 
         for occurrence in occurrences:
             if not isinstance(occurrence, dict):
@@ -296,20 +275,10 @@ def import_scip_index(
 
             start_line, end_line = source_range
             range_value = occurrence["range"]
-            start_byte = _byte_offset(
-                parsed_file.get("source_code", ""),
-                range_value[0],
-                range_value[1],
-                position_encoding,
-            )
+            start_byte = _byte_offset(source, range_value[0], range_value[1], encoding)
             end_line_index = range_value[0] if len(range_value) == 3 else range_value[2]
             end_column = range_value[2] if len(range_value) == 3 else range_value[3]
-            end_byte = _byte_offset(
-                parsed_file.get("source_code", ""),
-                end_line_index,
-                end_column,
-                position_encoding,
-            )
+            end_byte = _byte_offset(source, end_line_index, end_column, encoding)
             display_name, kind = symbol_metadata.get(symbol, ("", None))
             local_symbol = _ensure_local_symbol(
                 parsed_file,
@@ -336,9 +305,15 @@ def import_scip_index(
         if parsed_file is None:
             continue
 
+        encoding = _value(
+            document,
+            "position_encoding",
+            "positionEncoding",
+        ) or "UTF32CodeUnitOffsetFromLineStart"
         source = parsed_file.get("source_code", "")
-        occurrences = document.get("occurrences", [])
-        for occurrence in occurrences:
+        references = references_by_path.setdefault(relative_path, [])
+
+        for occurrence in document.get("occurrences", []):
             if not isinstance(occurrence, dict):
                 continue
             symbol = occurrence.get("symbol")
@@ -357,41 +332,19 @@ def import_scip_index(
             start_line, end_line = source_range
             target = definitions.get(symbol)
             display_name, _ = symbol_metadata.get(symbol, ("", None))
-            target_name = display_name or symbol.rsplit("/", 1)[-1]
-
-            caller = _matching_local_symbol(
-                parsed_file,
-                start_line,
-                end_line,
-            )
+            caller = _matching_local_symbol(parsed_file, start_line, end_line)
             if caller is None:
-                caller = _matching_local_symbol(
-                    parsed_file,
-                    start_line,
-                    start_line,
-                )
+                caller = _matching_local_symbol(parsed_file, start_line, start_line)
 
-            start_byte = _byte_offset(
-                source,
-                range_value[0],
-                range_value[1],
-                position_encoding,
-            )
+            start_byte = _byte_offset(source, range_value[0], range_value[1], encoding)
             end_line_index = range_value[0] if len(range_value) == 3 else range_value[2]
             end_column = range_value[2] if len(range_value) == 3 else range_value[3]
-            end_byte = _byte_offset(
-                source,
-                end_line_index,
-                end_column,
-                position_encoding,
-            )
+            end_byte = _byte_offset(source, end_line_index, end_column, encoding)
 
-            pending_references.append(
+            references.append(
                 {
-                    "source_symbol": (
-                        caller.get("qualified_name") if caller else None
-                    ),
-                    "target_name": target_name[:1000],
+                    "source_symbol": caller.get("qualified_name") if caller else None,
+                    "target_name": (display_name or symbol.rsplit("/", 1)[-1])[:1000],
                     "target_file_path": target[0] if target else None,
                     "target_symbol": target[1] if target else None,
                     "reference_kind": "scip_reference",
@@ -405,45 +358,6 @@ def import_scip_index(
             )
 
     inserted = 0
-    for reference in pending_references:
-        references = parsed_by_path[
-            next(
-                path
-                for path, item in parsed_by_path.items()
-                if item is not None
-                and item.get("language", "unknown") == reference["language"]
-                and reference in item.get("references", [])
-            )
-        ].get("references", []) if False else None
-        del references
-
-    references_by_path: dict[str, list[dict[str, Any]]] = {}
-    for document in documents:
-        if not isinstance(document, dict):
-            continue
-        relative_path = _safe_relative_path(
-            _value(document, "relative_path", "relativePath")
-        )
-        if relative_path in parsed_by_path:
-            references_by_path.setdefault(relative_path, [])
-
-    for reference in pending_references:
-        source_path = next(
-            (
-                file_path
-                for file_path, item in parsed_by_path.items()
-                if item.get("language", "unknown") == reference["language"]
-                and item.get("source_code") is not None
-                and reference["start_byte"] <= len(
-                    item["source_code"].encode("utf-8")
-                )
-            ),
-            None,
-        )
-        if source_path is None:
-            continue
-        references_by_path[source_path].append(reference)
-
     for file_path, new_references in references_by_path.items():
         parsed_file = parsed_by_path[file_path]
         existing = parsed_file.setdefault("references", [])
@@ -457,10 +371,7 @@ def import_scip_index(
                 existing[:] = [
                     item
                     for item in existing
-                    if (
-                        item.get("start_byte"),
-                        item.get("end_byte"),
-                    ) != location
+                    if (item.get("start_byte"), item.get("end_byte")) != location
                 ]
             existing.append(reference)
             existing_locations.add(location)
@@ -479,7 +390,9 @@ def import_scip_index(
             for item in items
         ),
         "producer": (
-            (metadata.get("tool_info") or metadata.get("toolInfo") or {}).get("name")
+            (index.get("metadata") or {})
+            .get("tool_info", (index.get("metadata") or {}).get("toolInfo", {}))
+            .get("name")
         ),
         "protocol": "SCIP",
     }

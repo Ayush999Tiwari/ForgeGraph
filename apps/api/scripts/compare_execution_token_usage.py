@@ -61,7 +61,7 @@ async def load_execution_usage(db, execution_id: UUID) -> dict:
         "total_tokens": sum(row.total_tokens or 0 for row in rounds),
         "cached_tokens": sum(row.cached_tokens or 0 for row in rounds),
         "cost": sum(
-            (row.cost or Decimal("0"))
+            (row.cost or 0)
             for row in rounds
         ),
     }

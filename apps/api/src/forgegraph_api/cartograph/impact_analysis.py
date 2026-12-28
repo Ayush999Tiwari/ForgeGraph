@@ -120,19 +120,26 @@ async def analyze_impact(
             ],
         }
 
-    # Reverse dependency traversal:
-    # If A imports B, changing B may affect A.
+    # Reverse file dependency traversal:
+    # If A imports B, changing B may affect A. Keep queries within this
+    # repository snapshot so graph edges cannot cross index boundaries.
     visited = set(target_file_ids)
     depth_by_file = {file_id: 0 for file_id in target_file_ids}
-    frontier = set(target_file_ids)
+    file_frontier = set(target_file_ids)
 
     for depth in range(1, max_depth + 1):
-        if not frontier or len(visited) >= max_affected_files:
+        if not file_frontier or len(visited) >= max_affected_files:
             break
 
         edge_result = await db.execute(
-            select(DependencyEdge.source_file_id).where(
-                DependencyEdge.target_file_id.in_(frontier)
+            select(DependencyEdge.source_file_id)
+            .join(
+                IndexedFile,
+                IndexedFile.id == DependencyEdge.source_file_id,
+            )
+            .where(
+                IndexedFile.index_id == index_id,
+                DependencyEdge.target_file_id.in_(file_frontier),
             )
         )
 
@@ -149,26 +156,87 @@ async def analyze_impact(
             depth_by_file[file_id] = depth
 
         visited.update(next_frontier)
-        frontier = next_frontier
+        file_frontier = next_frontier
 
-    # Find symbol references pointing to target symbols.
+    # Traverse resolved symbol references backwards from changed symbols.
+    # This follows caller -> callee edges transitively, rather than stopping
+    # after the direct callers of the changed symbols.
     reference_rows = []
-    if target_symbol_ids:
+    visited_symbol_ids = set(target_symbol_ids)
+    symbol_frontier = set(target_symbol_ids)
+    max_symbol_depth = 0
+    max_symbol_nodes = max(100, max_affected_files * 20)
+    symbol_traversal_truncated = False
+
+    for depth in range(1, max_depth + 1):
+        if not symbol_frontier:
+            break
+        if (
+            len(visited) >= max_affected_files
+            or len(visited_symbol_ids) >= max_symbol_nodes
+        ):
+            symbol_traversal_truncated = True
+            break
+
         reference_result = await db.execute(
             select(
+                SymbolReference.source_symbol_id,
                 SymbolReference.source_file_id,
                 SymbolReference.target_name,
                 SymbolReference.reference_kind,
                 SymbolReference.resolution_status,
                 SymbolReference.start_line,
-            ).where(SymbolReference.target_symbol_id.in_(target_symbol_ids))
+            )
+            .join(
+                IndexedFile,
+                IndexedFile.id == SymbolReference.source_file_id,
+            )
+            .where(
+                IndexedFile.index_id == index_id,
+                SymbolReference.target_symbol_id.in_(symbol_frontier),
+                SymbolReference.source_symbol_id.is_not(None),
+            )
+            .limit(max_symbol_nodes)
         )
-        reference_rows = list(reference_result)
 
-        for row in reference_rows:
-            if row.source_file_id not in visited:
-                visited.add(row.source_file_id)
-                depth_by_file[row.source_file_id] = 1
+        rows = list(reference_result)
+        next_symbol_frontier = set()
+
+        for row in rows:
+            source_file_id = row.source_file_id
+            source_symbol_id = row.source_symbol_id
+
+            if source_file_id not in visited:
+                if len(visited) >= max_affected_files:
+                    symbol_traversal_truncated = True
+                    continue
+                visited.add(source_file_id)
+
+            depth_by_file[source_file_id] = min(
+                depth,
+                depth_by_file.get(source_file_id, depth),
+            )
+
+            reference_rows.append(row)
+
+            if source_symbol_id not in visited_symbol_ids:
+                next_symbol_frontier.add(source_symbol_id)
+
+        available_nodes = max_symbol_nodes - len(visited_symbol_ids)
+        if len(next_symbol_frontier) > available_nodes:
+            next_symbol_frontier = set(
+                list(next_symbol_frontier)[:available_nodes]
+            )
+            symbol_traversal_truncated = True
+
+        visited_symbol_ids.update(next_symbol_frontier)
+        symbol_frontier = next_symbol_frontier
+
+        if rows:
+            max_symbol_depth = depth
+
+    if symbol_frontier:
+        symbol_traversal_truncated = True
 
     affected_file_result = await db.execute(
         select(IndexedFile.id, IndexedFile.file_path).where(
@@ -261,6 +329,10 @@ async def analyze_impact(
         warnings.append(
             "Sensitive modules are in the impact area; require additional review."
         )
+    if symbol_traversal_truncated:
+        warnings.append(
+            "Symbol traversal reached its depth or node budget; impact may be incomplete."
+        )
 
     return {
         "available": True,
@@ -281,6 +353,8 @@ async def analyze_impact(
             for row in reference_rows
         ],
         "dependency_depth": max(depth_by_file.values(), default=0),
+        "symbol_traversal_depth": max_symbol_depth,
+        "traversed_symbol_reference_count": len(reference_rows),
         "risk_level": risk_level,
         "recommended_tests": list(dict.fromkeys(recommended_tests)),
         "warnings": warnings,

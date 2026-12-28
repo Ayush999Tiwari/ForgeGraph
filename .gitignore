@@ -175,6 +175,7 @@ database_backups/
 /worker_state/
 /runtime_state/
 /apps/api/forgegraph_before_durable_plans.dump
+/apps/workers/tmp_cartograph_test/
 
 # Generated repository indexes and local vector stores
 /cartograph_data/

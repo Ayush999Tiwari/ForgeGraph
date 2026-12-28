@@ -970,6 +970,11 @@ async def build_step_cartograph_context(
     MAX_EXPECTED_FILES = 50
     MAX_SOURCE_CHUNKS = 40
     MAX_SOURCE_CHARACTERS = 16_000
+    MAX_PRIMARY_SOURCE_CHUNKS = 30
+    MAX_PRIMARY_SOURCE_CHARACTERS = 12_000
+    MAX_GRAPH_SOURCE_CHUNKS = 10
+    MAX_GRAPH_SOURCE_FILES = 16
+    MAX_GRAPH_SOURCE_CHARACTERS = 4_000
     MAX_CONTEXT_CHARACTERS = 28_000
 
     def normalize_path(path: str) -> str:
@@ -1178,8 +1183,14 @@ async def build_step_cartograph_context(
                 db=db,
                 index_id=index.id,
                 file_paths=matched_paths,
-                max_chunks=remaining_source_chunks,
-                max_characters=remaining_source_chars,
+                max_chunks=min(
+                    remaining_source_chunks,
+                    MAX_PRIMARY_SOURCE_CHUNKS,
+                ),
+                max_characters=min(
+                    remaining_source_chars,
+                    MAX_PRIMARY_SOURCE_CHARACTERS,
+                ),
             )
 
             source_chunks = source_evidence.get("source_chunks", [])
@@ -1190,11 +1201,14 @@ async def build_step_cartograph_context(
                     f"for repository {repository_name}."
                 )
 
-            source_chars = sum(
-                len(chunk.get("content", ""))
-                for chunk in source_chunks
-                if isinstance(chunk, dict)
-                and isinstance(chunk.get("content"), str)
+            source_chars = int(
+                source_evidence.get("source_characters")
+                or sum(
+                    len(chunk.get("content", ""))
+                    for chunk in source_chunks
+                    if isinstance(chunk, dict)
+                    and isinstance(chunk.get("content"), str)
+                )
             )
 
             remaining_source_chars = max(
@@ -1226,6 +1240,82 @@ async def build_step_cartograph_context(
                     impact_report=impact_report,
                     max_tests=30,
                 )
+
+            # Hydrate a bounded graph neighborhood and selected test source
+            # from the same immutable Cartograph index snapshot.
+            related_paths = []
+            if impact_report and impact_report.get("available"):
+                related_paths.extend(
+                    item.get("file_path")
+                    for item in impact_report.get("affected_files", [])
+                    if isinstance(item, dict)
+                    and isinstance(item.get("file_path"), str)
+                    and item.get("file_path") not in matched_paths
+                )
+
+            if regression_report and regression_report.get("available"):
+                related_paths.extend(
+                    item.get("file_path")
+                    for item in regression_report.get("selected_tests", [])
+                    if isinstance(item, dict)
+                    and isinstance(item.get("file_path"), str)
+                    and item.get("file_path") not in matched_paths
+                )
+
+            related_paths = list(dict.fromkeys(related_paths))[
+                :MAX_GRAPH_SOURCE_FILES
+            ]
+            related_source_evidence = {
+                "available": False,
+                "requested_files": related_paths,
+                "matched_files": [],
+                "files_without_chunks": [],
+                "source_chunks": [],
+                "warnings": [],
+            }
+
+            if related_paths:
+                if remaining_source_chars > 0 and remaining_source_chunks > 0:
+                    related_source_evidence = await retrieve_indexed_file_context(
+                        db=db,
+                        index_id=index.id,
+                        file_paths=related_paths,
+                        max_chunks=min(
+                            remaining_source_chunks,
+                            MAX_GRAPH_SOURCE_CHUNKS,
+                        ),
+                        max_characters=min(
+                            remaining_source_chars,
+                            MAX_GRAPH_SOURCE_CHARACTERS,
+                        ),
+                    )
+                    related_chunks = related_source_evidence.get(
+                        "source_chunks", []
+                    )
+                    related_chars = int(
+                        related_source_evidence.get("source_characters", 0)
+                    )
+                    remaining_source_chars = max(
+                        0,
+                        remaining_source_chars - related_chars,
+                    )
+                    remaining_source_chunks = max(
+                        0,
+                        remaining_source_chunks - len(related_chunks),
+                    )
+                    if not related_chunks:
+                        warnings.append(
+                            "Graph-related files were identified, but no related "
+                            "source chunks fit the remaining Cartograph budget."
+                        )
+                    warnings.extend(
+                        related_source_evidence.get("warnings", [])
+                    )
+                else:
+                    warnings.append(
+                        "Graph-related source was identified but omitted because "
+                        "the step-level Cartograph source budget was exhausted."
+                    )
             elif index.status != "completed":
                 warnings.append(
                     "This repository has only a partial Cartograph index. "
@@ -1242,6 +1332,15 @@ async def build_step_cartograph_context(
                     "source_evidence": source_evidence,
                     "impact": impact_report,
                     "regression_tests": regression_report,
+                    "graph_context": {
+                        "related_files": related_paths,
+                        "related_source_evidence": related_source_evidence,
+                        "selected_regression_tests": (
+                            regression_report.get("selected_tests", [])[:16]
+                            if regression_report
+                            else []
+                        ),
+                    },
                     "warnings": warnings,
                 }
             )
@@ -1253,13 +1352,23 @@ async def build_step_cartograph_context(
 
         source_chunk_count = sum(
             len(item["source_evidence"].get("source_chunks", []))
+            + len(
+                item.get("graph_context", {})
+                .get("related_source_evidence", {})
+                .get("source_chunks", [])
+            )
             for item in repository_contexts
         )
 
         source_file_paths = {
             chunk.get("file_path")
             for item in repository_contexts
-            for chunk in item["source_evidence"].get("source_chunks", [])
+            for chunk in (
+                item["source_evidence"].get("source_chunks", [])
+                + item.get("graph_context", {})
+                .get("related_source_evidence", {})
+                .get("source_chunks", [])
+            )
             if isinstance(chunk, dict) and chunk.get("file_path")
         }
 
@@ -2063,9 +2172,10 @@ async def _execute_plan_step(
     if cartograph_context:
         system_content += (
             "\n\nCARTOGRAPH SOURCE, IMPACT AND REGRESSION TEST CONTEXT:\n"
-            "Use source_evidence.source_chunks as the authoritative original "
-            "source for existing files. Preserve the retrieved code accurately "
-            "when making targeted edits. Check source_evidence warnings, "
+            "Use source_evidence.source_chunks and "
+            "graph_context.related_source_evidence.source_chunks as authoritative "
+            "original source for existing files. Preserve retrieved code accurately "
+            "when making targeted edits. Check source and graph-context warnings, "
             "unresolved_files, ambiguous_files and missing_source_files. "
             "Never modify an existing file whose original source was not supplied. "
             "Do not treat a selected regression test as proof of test coverage.\n"
@@ -2865,6 +2975,29 @@ async def _process_execution(
                             expected_files=_select_source_targets(
                                 step_data, repository_context
                             ),
+                            step_description=step_data.get("description", ""),
+                            include_impact=False,
+                        )
+                    except RuntimeError as exc:
+                        cartograph_context = {
+                            "status": "unavailable",
+                            "warnings": [str(exc)[:500]],
+                        }
+
+                elif (
+                    step_type == "test"
+                    or (
+                        step_type == "verify"
+                        and step_data.get("verification_mode") == "code"
+                    )
+                ) and repository_context:
+                    # Test and code-verification steps may execute commands,
+                    # but receive only the exact source named in their plan.
+                    try:
+                        cartograph_context = await build_step_cartograph_context(
+                            db=db,
+                            execution_id=execution_id,
+                            expected_files=step_data.get("expected_files", []),
                             step_description=step_data.get("description", ""),
                             include_impact=False,
                         )

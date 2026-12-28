@@ -1,6 +1,9 @@
 from pathlib import Path
 
-from forgegraph_worker.cartograph.indexer import collect_repository_metadata
+from forgegraph_worker.cartograph.indexer import (
+    collect_repository_metadata,
+    discover_source_files,
+)
 
 
 def test_collect_repository_metadata_includes_inventory_and_redacted_manifests(
@@ -51,3 +54,26 @@ def test_collect_repository_metadata_redacts_credential_urls(
 
     assert "user:password@" not in manifest["content"]
     assert "https://[REDACTED]@" in manifest["content"]
+
+
+def test_discover_source_files_excludes_forgegraph_runtime_directories(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "src").mkdir()
+    (tmp_path / ".forgegraph" / "workspaces" / "run").mkdir(parents=True)
+    (tmp_path / ".forgegraph-artifacts").mkdir()
+
+    (tmp_path / "src" / "main.py").write_text(
+        "print('source')",
+        encoding="utf-8",
+    )
+    (tmp_path / ".forgegraph" / "workspaces" / "run" / "generated.py").write_text(
+        "print('runtime')",
+        encoding="utf-8",
+    )
+    (tmp_path / ".forgegraph-artifacts" / "generated.py").write_text(
+        "print('artifact')",
+        encoding="utf-8",
+    )
+
+    assert discover_source_files(tmp_path) == ["src/main.py"]

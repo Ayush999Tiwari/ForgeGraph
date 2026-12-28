@@ -19,9 +19,10 @@
 *.pfx
 *.keystore
 *.jks
-secrets/
-.secret/
-.secrets/
+/secrets/
+/.secret/
+/.secrets/
+
 
 # Credentials and local auth state
 credentials.json
@@ -60,8 +61,9 @@ pytestdebug.log
 test-results/
 
 # Python packaging/build output
-build/
-dist/
+/build/
+/dist/
+
 wheels/
 *.egg
 *.egg-info/
@@ -145,7 +147,6 @@ log/
 *.sql.gz
 *.sqlite
 *.sqlite3
-*.db
 *.db-shm
 *.db-wal
 
@@ -159,25 +160,30 @@ database_backups/
 # ----------------------------
 # ForgeGraph runtime/generated data
 # ----------------------------
-.forgegraph/
-.forgegraph-artifacts/
-forgegraph-artifacts/
-artifacts/
-workspace_data/
-workspaces/
-sandbox_data/
-sandbox_workspaces/
-execution_artifacts/
-worker_state/
-runtime_state/
+/.forgegraph/workspaces/
+/.forgegraph/cache/
+/.forgegraph/artifacts/
+/.forgegraph/tmp/
+/.forgegraph-artifacts/
+/forgegraph-artifacts/
+/artifacts/
+/workspace_data/
+/workspaces/
+/sandbox_data/
+/sandbox_workspaces/
+/execution_artifacts/
+/worker_state/
+/runtime_state/
+/apps/api/forgegraph_before_durable_plans.dump
+/apps/workers/tmp_cartograph_test/
 
 # Generated repository indexes and local vector stores
-cartograph_data/
-cartograph_cache/
-repository_indexes/
-repository_cache/
-vector_store/
-embeddings_cache/
+/cartograph_data/
+/cartograph_cache/
+/repository_indexes/
+/repository_cache/
+/vector_store/
+/embeddings_cache/
 
 # ----------------------------
 # Docker / container local state

@@ -28,6 +28,15 @@ IGNORED_DIRECTORIES = {
     "coverage",
     ".turbo",
     ".cache",
+    ".forgegraph",
+    ".forgegraph-artifacts",
+    "forgegraph-artifacts",
+    ".pytest_cache",
+    ".ruff_cache",
+    ".mypy_cache",
+    ".tox",
+    ".nox",
+    ".hypothesis",
 }
 
 MAX_FILE_SIZE = 5 * 1024 * 1024

@@ -295,12 +295,35 @@ def import_scip_index(
             ):
                 continue
 
-            start_line, end_line = source_range
             range_value = occurrence["range"]
-            start_byte = _byte_offset(source, range_value[0], range_value[1], encoding)
-            end_line_index = range_value[0] if len(range_value) == 3 else range_value[2]
-            end_column = range_value[2] if len(range_value) == 3 else range_value[3]
-            end_byte = _byte_offset(source, end_line_index, end_column, encoding)
+            definition_range = (
+                _value(occurrence, "enclosing_range", "enclosingRange")
+                or range_value
+            )
+            definition_lines = _line_range(definition_range) or source_range
+            start_line, end_line = definition_lines
+            start_byte = _byte_offset(
+                source,
+                definition_range[0],
+                definition_range[1],
+                encoding,
+            )
+            end_line_index = (
+                definition_range[0]
+                if len(definition_range) == 3
+                else definition_range[2]
+            )
+            end_column = (
+                definition_range[2]
+                if len(definition_range) == 3
+                else definition_range[3]
+            )
+            end_byte = _byte_offset(
+                source,
+                end_line_index,
+                end_column,
+                encoding,
+            )
             display_name, kind = symbol_metadata.get(symbol, ("", None))
             local_symbol = _ensure_local_symbol(
                 parsed_file,

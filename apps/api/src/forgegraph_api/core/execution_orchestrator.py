@@ -1179,19 +1179,34 @@ async def build_step_cartograph_context(
             repository_name = group["repository"]
             matched_paths = sorted(set(group["target_files"]))
 
-            source_evidence = await retrieve_indexed_file_context(
-                db=db,
-                index_id=index.id,
-                file_paths=matched_paths,
-                max_chunks=min(
-                    remaining_source_chunks,
-                    MAX_PRIMARY_SOURCE_CHUNKS,
-                ),
-                max_characters=min(
-                    remaining_source_chars,
-                    MAX_PRIMARY_SOURCE_CHARACTERS,
-                ),
-            )
+            if remaining_source_chars > 0 and remaining_source_chunks > 0:
+                source_evidence = await retrieve_indexed_file_context(
+                    db=db,
+                    index_id=index.id,
+                    file_paths=matched_paths,
+                    max_chunks=min(
+                        remaining_source_chunks,
+                        MAX_PRIMARY_SOURCE_CHUNKS,
+                    ),
+                    max_characters=min(
+                        remaining_source_chars,
+                        MAX_PRIMARY_SOURCE_CHARACTERS,
+                    ),
+                )
+            else:
+                source_evidence = {
+                    "available": True,
+                    "index_id": str(index.id),
+                    "requested_files": matched_paths,
+                    "matched_files": [],
+                    "files_without_chunks": matched_paths,
+                    "source_chunks": [],
+                    "source_characters": 0,
+                    "warnings": [
+                        "The shared step-level Cartograph source budget was "
+                        "exhausted before this repository could be hydrated."
+                    ],
+                }
 
             source_chunks = source_evidence.get("source_chunks", [])
 

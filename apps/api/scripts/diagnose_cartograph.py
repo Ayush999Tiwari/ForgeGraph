@@ -12,6 +12,7 @@ from forgegraph_api.cartograph.symbol_search import search_symbols
 from forgegraph_api.core.database import SessionLocal
 
 logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 
 REPOSITORY_ID = UUID("5fe87dac-2ba8-4946-b671-e9b10e3fbb2b")
 PROJECT_ID = UUID("40d58e44-bb43-4c7f-bbd3-86ef467d2cb5")
@@ -79,7 +80,7 @@ async def diagnose_searches() -> None:
             async with SessionLocal() as db:
                 results = await operation(db)
                 report(name, results)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             print(f"\n{name} ERROR: {type(exc).__name__}: {exc}")
 
 
@@ -137,8 +138,8 @@ async def diagnose_full_context() -> None:
                     "sources": item.get("sources"),
                 })
 
-    except Exception as exc:
-        logging.exception("Full context retrieval failed")
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("Full context retrieval failed")
         print(
             f"FULL CONTEXT ERROR: {type(exc).__name__}: {exc}"
         )

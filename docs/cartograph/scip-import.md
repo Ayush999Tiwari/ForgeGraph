@@ -38,6 +38,9 @@ ForgeGraph also accepts `.scip/index.scip.json`.
 - Local references are marked resolved only when their SCIP symbol maps to a
   definition in the same index. External or missing definitions remain
   unresolved; the importer never guesses a target.
+- When a sidecar is present, Cartograph performs a full source reparse for
+  that ingestion so SCIP ranges map to current AST symbols and exact source
+  byte offsets. This intentionally disables incremental reuse for that run.
 - References are stored in the existing `SymbolReference` table with
   `reference_kind=scip_reference`. SCIP references are not mislabeled as
   compiler-confirmed function calls.

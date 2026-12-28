@@ -2,7 +2,6 @@ import json
 from uuid import uuid4
 
 import pytest
-
 from forgegraph_api.models.cartograph import (
     IndexedFile,
     RepositoryIndex,

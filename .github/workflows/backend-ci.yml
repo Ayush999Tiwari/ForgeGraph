@@ -16,6 +16,13 @@ jobs:
   backend:
     name: ${{ matrix.app }} checks
     runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/forgegraph_test
+      JWT_SECRET_KEY: ci-test-secret
+      GITHUB_CLIENT_ID: ci-test-client
+      GITHUB_CLIENT_SECRET: ci-test-client-secret
+      GITHUB_REDIRECT_URI: http://localhost/callback
+      GITHUB_TOKEN_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef
     strategy:
       fail-fast: false
       matrix:

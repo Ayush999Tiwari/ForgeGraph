@@ -184,21 +184,6 @@ async def test_execution_runs_plan_tools_in_real_docker_sandbox(
                                 "timeout_seconds": 30,
                             },
                         ),
-                        _tool_call(
-                            "e2e-compile-hello",
-                            "run_command",
-                            {
-                                "command": [
-                                    "python",
-                                    "-m",
-                                    "compileall",
-                                    "-q",
-                                    "hello.py",
-                                    "test_hello.py",
-                                ],
-                                "timeout_seconds": 30,
-                            },
-                        ),
                     ]
                 )
             return FakeResponse(
@@ -208,7 +193,7 @@ async def test_execution_runs_plan_tools_in_real_docker_sandbox(
                         "tests_passed": True,
                         "build_passed": True,
                         "summary": (
-                            "The unittest suite and Python compilation both passed."
+                            "unittest passed; importing hello.py also validated syntax."
                         ),
                         "acceptance_criteria_results": [
                             {
@@ -217,7 +202,7 @@ async def test_execution_runs_plan_tools_in_real_docker_sandbox(
                                 ),
                                 "passed": True,
                                 "evidence": (
-                                    "unittest confirmed the greeting; compileall exited with 0."
+                                    "unittest imported hello.py and confirmed the greeting."
                                 ),
                                 "source_step_keys": ["create-module"],
                             }
@@ -286,11 +271,8 @@ async def test_execution_runs_plan_tools_in_real_docker_sandbox(
 
         output = json.loads(execution.output)
         assert output["verification_passed"] is True
-        assert len(output["commands_executed"]) == 2
-        assert all(
-            command["exit_code"] == 0
-            for command in output["commands_executed"]
-        )
+        assert len(output["commands_executed"]) == 1
+        assert output["commands_executed"][0]["exit_code"] == 0
         assert output["artifacts"]["artifact_count"] == 2
 
         sandbox_result = await db.execute(

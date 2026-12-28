@@ -157,3 +157,77 @@ def test_scip_import_rejects_path_traversal(tmp_path) -> None:
 
     with pytest.raises(SCIPImportError, match="repository-relative"):
         import_scip_index(str(index_path), [])
+
+
+
+def test_scip_enclosing_ranges_create_scoped_symbols_when_ast_misses_them(
+    tmp_path,
+) -> None:
+    source = (
+        "def greet(name):\n"
+        "    return 'hi'\n"
+        "\n"
+        "def main():\n"
+        "    greet('x')\n"
+    )
+    greet_symbol = "scip-python python demo 1.0.0 src/app.py/greet()."
+    main_symbol = "scip-python python demo 1.0.0 src/app.py/main()."
+    parsed = {
+        "file_path": "src/app.py",
+        "language": "python",
+        "source_code": source,
+        "symbol_count": 0,
+        "symbols": [],
+        "references": [],
+    }
+    index = {
+        "documents": [
+            {
+                "relative_path": "src/app.py",
+                "position_encoding": "UTF32CodeUnitOffsetFromLineStart",
+                "symbols": [
+                    {
+                        "symbol": greet_symbol,
+                        "kind": 17,
+                        "display_name": "greet",
+                    },
+                    {
+                        "symbol": main_symbol,
+                        "kind": 17,
+                        "display_name": "main",
+                    },
+                ],
+                "occurrences": [
+                    {
+                        "range": [0, 4, 0, 9],
+                        "enclosingRange": [0, 0, 1, 15],
+                        "symbol": greet_symbol,
+                        "symbolRoles": 1,
+                    },
+                    {
+                        "range": [3, 4, 3, 8],
+                        "enclosingRange": [3, 0, 4, 12],
+                        "symbol": main_symbol,
+                        "symbolRoles": 1,
+                    },
+                    {
+                        "range": [4, 4, 4, 9],
+                        "symbol": greet_symbol,
+                        "symbolRoles": 8,
+                    },
+                ],
+            }
+        ]
+    }
+    index_path = tmp_path / "index.scip.json"
+    index_path.write_text(json.dumps(index), encoding="utf-8")
+
+    result = import_scip_index(str(index_path), [parsed])
+
+    assert result["definition_count"] == 2
+    assert result["reference_count"] == 1
+    assert parsed["symbol_count"] == 2
+    reference = parsed["references"][0]
+    assert reference["source_symbol"] == parsed["symbols"][1]["qualified_name"]
+    assert reference["target_symbol"] == parsed["symbols"][0]["qualified_name"]
+    assert reference["resolution_status"] == "resolved"

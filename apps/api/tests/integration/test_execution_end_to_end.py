@@ -183,6 +183,7 @@ async def test_execution_runs_plan_tools_in_real_docker_sandbox(
                                 "evidence": (
                                     "The sandbox compileall command exited with 0."
                                 ),
+                                "source_step_keys": ["create-module"],
                             }
                         ],
                     }

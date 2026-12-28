@@ -9,17 +9,32 @@ from forgegraph_api.cartograph.context_retrieval import (
 from forgegraph_api.cartograph.token_benchmark import compare_context_tokens
 from forgegraph_api.core.config import settings
 from forgegraph_api.core.database import SessionLocal, engine
+from forgegraph_api.models.repository import Repository
+from sqlalchemy import select
 from forgegraph_api.core.execution_orchestrator import (
     _planning_context_for_prompt,
 )
 
 
 async def run_benchmark(
-    project_id: UUID,
     query: str,
     model: str,
+    project_id: UUID | None = None,
+    repository: str | None = None,
 ) -> dict:
     async with SessionLocal() as db:
+        if project_id is None:
+            result = await db.execute(
+                select(Repository.project_id)
+                .where(Repository.full_name == repository)
+                .limit(1)
+            )
+            project_id = result.scalar_one_or_none()
+            if project_id is None:
+                raise ValueError(
+                    f"Repository is not connected to a project: {repository}"
+                )
+
         baseline_context = await retrieve_repository_context(
             db=db,
             project_id=project_id,
@@ -54,7 +69,12 @@ def main() -> None:
             "planner context using the selected model tokenizer."
         )
     )
-    parser.add_argument("--project-id", required=True, type=UUID)
+    parser.add_argument("--project-id", type=UUID)
+    parser.add_argument(
+        "--repository",
+        default="Ayush999Tiwari/ForgeGraph",
+        help="Connected repository used to resolve the project when no ID is supplied.",
+    )
     parser.add_argument("--query", required=True)
     parser.add_argument("--model", default=settings.llm_model)
     arguments = parser.parse_args()
@@ -63,6 +83,7 @@ def main() -> None:
         result = asyncio.run(
             run_benchmark(
                 project_id=arguments.project_id,
+                repository=arguments.repository,
                 query=arguments.query,
                 model=arguments.model,
             )

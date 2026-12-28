@@ -1,6 +1,7 @@
 import io
 import tarfile
 
+from forgegraph_worker import repository_ingestion
 from forgegraph_worker.repository_ingestion import _extract_scip_index
 
 
@@ -65,8 +66,6 @@ def test_oversized_scip_sidecar_is_rejected_without_aborting_ingestion(
     tmp_path,
     monkeypatch,
 ) -> None:
-    from forgegraph_worker import repository_ingestion
-
     archive_path = tmp_path / "repository.tar.gz"
     workspace = tmp_path / "workspace"
     workspace.mkdir()

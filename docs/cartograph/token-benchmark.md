@@ -33,8 +33,7 @@ Do not generalize a single query into a repository-wide percentage.
 ## Compare actual executions
 
 For the end-to-end result, run the same task once on the baseline revision and
-once on the optimized revision, using the same provider/model and indexed
-repository snapshot. Then compare the stored provider-reported usage:
+once on the optimized revision, using the same provider/model and exact repository snapshot manifest. Then compare the stored provider-reported usage:
 
 ```bash
 uv run python scripts/compare_execution_token_usage.py \

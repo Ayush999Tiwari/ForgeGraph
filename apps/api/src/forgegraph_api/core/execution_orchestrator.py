@@ -1559,7 +1559,7 @@ def _select_source_targets(
         path for path in step_data.get("expected_files", []) if isinstance(path, str)
     ]
 
-    ordered = expected + mentioned + conventional + searched
+    ordered = expected + mentioned + searched + conventional
 
     return list(dict.fromkeys(ordered))[:MAX_STEP_SOURCE_FILES]
 

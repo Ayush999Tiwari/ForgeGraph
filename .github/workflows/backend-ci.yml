@@ -76,9 +76,8 @@ jobs:
         run: uv run pytest tests/unit -q
 
       - name: Apply database migrations
-        if: matrix.app == 'api'
+        working-directory: apps/api
         run: uv run alembic upgrade head
 
       - name: Integration tests
-        if: matrix.app == 'api'
         run: uv run pytest tests/integration -q

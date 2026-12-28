@@ -110,6 +110,7 @@ async def test_execution_runs_plan_tools_in_real_docker_sandbox(
                 "acceptance_criteria": [
                     "hello.py defines greet(name) and returns a greeting."
                 ],
+                "verification_required": False,
             }
         ],
     }

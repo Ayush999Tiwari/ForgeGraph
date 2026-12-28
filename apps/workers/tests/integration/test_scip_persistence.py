@@ -5,14 +5,15 @@ import pytest
 from sqlalchemy import select
 
 from forgegraph_api.models.cartograph import (
+    IndexedFile,
     RepositoryIndex,
     SymbolReference,
 )
 from forgegraph_api.models.project import Project
 from forgegraph_api.models.repository import Repository
 from forgegraph_api.models.user import User
-from forgegraph_worker.cartograph.scip_importer import import_scip_index
 from forgegraph_worker.cartograph.persistence import persist_repository_index
+from forgegraph_worker.cartograph.scip_importer import import_scip_index
 
 
 def parsed_file(path: str, source: str, name: str) -> dict:
@@ -160,10 +161,10 @@ async def test_scip_references_are_persisted_in_cartograph_snapshot(
     assert index.metadata_json["scip"]["resolved_reference_count"] == 1
 
     reference_result = await db_session.execute(
-        select(SymbolReference).where(
-            SymbolReference.source_file_id.in_(
-                select(SymbolReference.source_file_id)
-            ),
+        select(SymbolReference)
+        .join(IndexedFile, IndexedFile.id == SymbolReference.source_file_id)
+        .where(
+            IndexedFile.index_id == index_id,
             SymbolReference.reference_kind == "scip_reference",
         )
     )

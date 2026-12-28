@@ -37,7 +37,7 @@ jobs:
       GITHUB_CLIENT_ID: ci-test-client
       GITHUB_CLIENT_SECRET: ci-test-client-secret
       GITHUB_REDIRECT_URI: http://localhost/callback
-      GITHUB_TOKEN_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef
+      GITHUB_TOKEN_ENCRYPTION_KEY: MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA=
     strategy:
       fail-fast: false
       matrix:
